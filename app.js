@@ -3,13 +3,9 @@
 
 const CATS = ["همه","عمومی","رمان و ادبیات","علمی","تاریخ","آموزشی","کودک","مذهبی","زبان","هنر","تجاری"];
 let activeCat = "همه", selectedFile = null, pdfDoc = null, page = 1, scale = 1.3, rot = 0, currentId = null, bookmarks = {};
+let renderTask = null, openSeq = 0, listSeq = 0, uploading = false;
+try { bookmarks = JSON.parse(localStorage.getItem("kb_bm") || "{}") || {}; } catch { bookmarks = {}; }
 const $ = id => document.getElementById(id);
-
-// Apply ad banner text from config if available
-if (window.APP_CONFIG) {
-  const adEl = document.getElementById("adText");
-  if (adEl) adEl.textContent = APP_CONFIG.adBannerText;
-}
 
 // Set up PDF.js worker
 if (typeof pdfjsLib !== "undefined") {
@@ -55,11 +51,20 @@ function saveBooks(b) {
   localStorage.setItem("kb_books", JSON.stringify(b));
 }
 
+// آدرس نمونه (YOUR_SUBDOMAIN) یعنی سرور هنوز تنظیم نشده
+function realUrl(u) { return u && !u.includes("YOUR_SUBDOMAIN") ? u : ""; }
+
+// شناسه برای استفاده امن داخل onclick
+function arg(v) { return esc(JSON.stringify(String(v))); }
+
+// یکسان‌سازی حروف عربی/فارسی و بزرگ/کوچک برای جستجو
+function norm(s) { return String(s || "").replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ").toLowerCase(); }
+
 // ===================== Cloud fetch =====================
 async function fetchCloudBooks() {
   try {
     const cfg = window.ARVAN_CONFIG || (typeof CONFIG !== "undefined" ? CONFIG : {});
-    if (!cfg || !cfg.booksUrl) return [];
+    if (!cfg || !realUrl(cfg.booksUrl)) return [];
     const r = await fetch(cfg.booksUrl + "?t=" + Date.now());
     if (!r.ok) return [];
     const j = await r.json();
@@ -119,15 +124,18 @@ window.setCat = setCat;
 
 // ===================== Render books grid =====================
 async function renderBooks() {
-  const q = ($("q") ? $("q").value || "" : "").trim();
+  const seq = ++listSeq;
+  const q = norm(($("q") ? $("q").value || "" : "").trim());
   let cloud = await fetchCloudBooks();
-  let local = getBooks().filter(b => !b.fileUrl);
+  if (seq !== listSeq) return; // نتیجه قدیمی را نادیده بگیر
+  const cloudIds = new Set(cloud.map(b => b.id));
+  let local = getBooks().filter(b => !b.fileUrl && !cloudIds.has(b.id));
   let all = [...cloud, ...local];
   window._allBooks = all;
 
   let list = all.filter(b =>
     (activeCat === "همه" || b.cat === activeCat) &&
-    (!q || (b.title + (b.author || "") + (b.cat || "") + (b.desc || "")).includes(q))
+    (!q || norm([b.title, b.author, b.cat, b.desc].join(" ")).includes(q))
   );
 
   const emptyEl = $("empty");
@@ -142,8 +150,8 @@ async function renderBooks() {
         <p>✍️ ${esc(b.author || "نامشخص")}</p>
         <p>${esc((b.desc || "").slice(0, 90))}</p>
         <small>${b.sizeMB || "?"} MB • ⬇ ${b.dl || 0}</small>
-        <button onclick="openBook('${b.id}')">📖 خواندن آنلاین</button>
-        <button onclick="downloadBook('${b.id}')" style="background:#ffb703;color:#000">⬇ دانلود</button>
+        <button onclick="openBook(${arg(b.id)})">📖 خواندن آنلاین</button>
+        <button onclick="downloadBook(${arg(b.id)})" style="background:#ffb703;color:#000">⬇ دانلود</button>
       </div>
     `).join("");
   }
@@ -167,16 +175,19 @@ async function renderMine() {
         <div class="card">
           <h3>${esc(b.title)}</h3>
           <small>${((b.blob ? b.blob.size : 0) / 1048576).toFixed(1)} MB</small>
-          <button onclick="openLocal('${b.id}')">📖 خواندن</button>
-          <button onclick="delLocal('${b.id}')" style="background:#c0392b;color:#fff">حذف</button>
+          <button onclick="openLocal(${arg(b.id)})">📖 خواندن</button>
+          <button onclick="delLocal(${arg(b.id)})" style="background:#c0392b;color:#fff">حذف</button>
         </div>
       `).join("")
     : `<p class="pad">کتابی دانلود نکرده‌اید.</p>`;
 }
 
 async function delLocal(id) {
+  if (!confirm("این کتاب از دستگاه حذف شود؟")) return;
   await idbDel(id);
+  saveBooks(getBooks().filter(b => b.id !== id));
   renderMine();
+  renderBooks();
 }
 
 window.renderMine = renderMine;
@@ -185,10 +196,15 @@ window.openLocal = openLocal;
 
 // ===================== Upload =====================
 function resetUploadForm() {
-  // Optionally reset upload form fields — can be expanded
+  if (uploading) return;
+  selectedFile = null;
+  ["file", "title", "author", "desc"].forEach(x => { if ($(x)) $(x).value = ""; });
+  ["fileInfo", "upStatus"].forEach(x => { if ($(x)) $(x).textContent = ""; });
+  if ($("prog")) $("prog").classList.add("hidden");
 }
 
 function uploadBook() {
+  if (uploading) return; // جلوگیری از ارسال دوباره
   if (!selectedFile) { alert("یک فایل PDF انتخاب کنید"); return; }
   if (!$("title") || !$("title").value.trim()) { alert("عنوان کتاب را بنویسید"); return; }
 
@@ -209,10 +225,11 @@ function uploadBook() {
     date: new Date().toISOString()
   };
 
+  uploading = true;
   (async function doUpload() {
     try {
       const cfg = window.ARVAN_CONFIG || {};
-      const endpoint = cfg.uploadEndpoint;
+      const endpoint = realUrl(cfg.uploadEndpoint);
 
       if (endpoint) {
         const fd = new FormData();
@@ -242,6 +259,8 @@ function uploadBook() {
       setTimeout(() => show("home"), 1200);
     } catch (e) {
       if (upStatus) upStatus.textContent = "خطا: " + e.message;
+    } finally {
+      uploading = false;
     }
   })();
 }
@@ -251,7 +270,7 @@ window.uploadBook = uploadBook;
 // ===================== File picker =====================
 function pick(f) {
   if (!f) return;
-  if (f.type !== "application/pdf") { alert("❌ فقط فایل PDF مجاز است"); return; }
+  if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) { alert("❌ فقط فایل PDF مجاز است"); return; }
   const maxMB = (window.APP_CONFIG && APP_CONFIG.maxBookMB) || 20;
   if (f.size > maxMB * 1024 * 1024) {
     alert("❌ حجم فایل بیش از " + maxMB + " مگابایت است: " + (f.size / 1048576).toFixed(1) + "MB");
@@ -268,85 +287,116 @@ function pick(f) {
 window.pick = pick;
 
 // ===================== PDF Reader =====================
-async function loadPdf(data) {
-  pdfDoc = await pdfjsLib.getDocument({ data: data }).promise;
-  page = 1;
-  renderPage();
+async function loadPdf(data, seq) {
+  // isEvalSupported:false آسیب‌پذیری CVE-2024-4367 در این نسخه PDF.js را می‌بندد
+  const doc = await pdfjsLib.getDocument({ data: data, isEvalSupported: false }).promise;
+  if (seq !== openSeq) { doc.destroy(); return; }
+  pdfDoc = doc;
+  page = Math.min(doc.numPages, Math.max(1, bookmarks[currentId] || 1));
+  await renderPage();
   buildOutline();
 }
 
-async function openBook(id) {
-  let all = window._allBooks || getBooks();
-  let b = all.find(x => x.id === id) || getBooks().find(x => x.id === id);
+// آماده‌سازی خواننده و پاک کردن کتاب قبلی
+function startReader(id, title) {
   currentId = id;
-  const rTitle = $("rTitle");
-  if (rTitle && b) rTitle.textContent = b.title || "بدون عنوان";
+  if (renderTask) renderTask.cancel();
+  if (pdfDoc) pdfDoc.destroy();
+  pdfDoc = null;
+  if ($("rTitle")) $("rTitle").textContent = title || "بدون عنوان";
+  if ($("pageInfo")) $("pageInfo").textContent = "در حال بارگذاری…";
+  if ($("outline")) $("outline").innerHTML = "";
+  const cv = $("cv");
+  if (cv) { cv.width = 0; cv.height = 0; }
+  if ($("reader")) $("reader").classList.remove("hidden");
+  return ++openSeq;
+}
 
-  const reader = $("reader");
-  if (reader) reader.classList.remove("hidden");
+async function fetchOk(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("دریافت فایل ناموفق بود (" + r.status + ")");
+  return r;
+}
 
+async function openBook(id) {
+  let b = (window._allBooks || []).find(x => x.id === id) || getBooks().find(x => x.id === id);
+  const seq = startReader(id, b && b.title);
   try {
+    let buf;
     if (b && b.fileUrl) {
-      let buf = await (await fetch(b.fileUrl)).arrayBuffer();
-      await loadPdf(buf);
+      buf = await (await fetchOk(b.fileUrl)).arrayBuffer();
     } else {
-      let localBooks = await idbAll();
-      let l = localBooks.find(x => x.id === id);
-      if (!l) { alert("فایل در این دستگاه نیست؛ در حالت ابری آن را فعال کنید"); closeReader(); return; }
-      await loadPdf(await l.blob.arrayBuffer());
+      let l = (await idbAll()).find(x => x.id === id);
+      if (!l) throw new Error("فایل این کتاب روی این دستگاه نیست");
+      buf = await l.blob.arrayBuffer();
     }
+    if (seq !== openSeq) return;
+    await loadPdf(buf, seq);
     // Increment download counter
-    if (b) {
+    if (b && seq === openSeq) {
       b.dl = (b.dl || 0) + 1;
-      let books = getBooks().map(x => x.id === id ? b : x);
-      saveBooks(books);
+      saveBooks(getBooks().map(x => x.id === id ? b : x));
     }
   } catch (e) {
+    if (seq !== openSeq) return;
     console.error("openBook error:", e);
+    closeReader();
     alert("خطا در باز کردن کتاب: " + e.message);
   }
 }
 
 async function openLocal(id) {
-  let all = await idbAll();
-  let l = all.find(x => x.id === id);
+  let l = (await idbAll()).find(x => x.id === id);
   if (!l) { alert("فایل یافت نشد"); return; }
-  currentId = id;
-  const rTitle = $("rTitle");
-  if (rTitle) rTitle.textContent = l.title || "بدون عنوان";
-  const reader = $("reader");
-  if (reader) reader.classList.remove("hidden");
-  await loadPdf(await l.blob.arrayBuffer());
+  const seq = startReader(id, l.title);
+  try {
+    await loadPdf(await l.blob.arrayBuffer(), seq);
+  } catch (e) {
+    if (seq !== openSeq) return;
+    closeReader();
+    alert("خطا در باز کردن کتاب: " + e.message);
+  }
 }
 
 async function renderPage() {
-  if (!pdfDoc) return;
-  let p = await pdfDoc.getPage(page);
-  let vp = p.getViewport({ scale: scale, rotation: rot });
-  let cv = $("cv");
-  if (!cv) return;
-  cv.width = vp.width;
-  cv.height = vp.height;
-  await p.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
-  const pageInfo = $("pageInfo");
-  if (pageInfo) pageInfo.textContent = `صفحه ${page} از ${pdfDoc.numPages}`;
-  window.scrollTo(0, 0);
+  const cv = $("cv");
+  if (!pdfDoc || !cv) return;
+  const doc = pdfDoc, num = page;
+  try {
+    const p = await doc.getPage(num);
+    if (doc !== pdfDoc || num !== page) return;
+    if (renderTask) renderTask.cancel(); // رندر قبلی روی همین canvas متوقف شود
+    const vp = p.getViewport({ scale: scale, rotation: (p.rotate + rot) % 360 });
+    cv.width = vp.width;
+    cv.height = vp.height;
+    renderTask = p.render({ canvasContext: cv.getContext("2d"), viewport: vp });
+    await renderTask.promise;
+    if ($("pageInfo")) $("pageInfo").textContent = `صفحه ${num} از ${doc.numPages}`;
+    if ($("reader")) $("reader").scrollTop = 0;
+  } catch (e) {
+    if (e.name !== "RenderingCancelledException" && doc === pdfDoc) console.error("renderPage:", e);
+  }
 }
 
 async function buildOutline() {
+  const doc = pdfDoc;
   try {
-    let o = await pdfDoc.getOutline();
-    const outlineEl = $("outline");
-    if (outlineEl) {
-      outlineEl.innerHTML = o
-        ? o.map(x => `<a href="#" onclick="jumpDest('${x.dest}');return false">${esc(x.title)}</a>`).join(" ")
-        : "";
-    }
+    const o = await doc.getOutline();
+    const el = $("outline");
+    if (!el || doc !== pdfDoc) return;
+    el.innerHTML = "";
+    (o || []).forEach(x => {
+      const a = document.createElement("a");
+      a.href = "#";
+      a.textContent = x.title;
+      a.onclick = ev => { ev.preventDefault(); jumpDest(x.dest); };
+      el.append(a, " ");
+    });
   } catch (e) { /* no outline */ }
 }
 
 async function jumpDest(dest) {
-  let d = typeof dest === "string" ? await pdfDoc.getDestination(dest) : dest;
+  const d = typeof dest === "string" ? await pdfDoc.getDestination(dest) : dest;
   if (d) {
     page = (await pdfDoc.getPageIndex(d[0])) + 1;
     renderPage();
@@ -375,6 +425,7 @@ function toggleNight() {
 }
 
 function closeReader() {
+  openSeq++; // بارگذاری در حال انجام لغو شود
   const reader = $("reader");
   if (reader) reader.classList.add("hidden");
 }
@@ -392,25 +443,35 @@ async function blobOf(id) {
   return all.find(x => x.id === id)?.blob;
 }
 
-async function downloadCurrent() {
-  let bl = await blobOf(currentId);
-  if (!bl) { alert("فایل در دسترس نیست"); return; }
-  let a = document.createElement("a");
-  a.href = URL.createObjectURL(bl);
-  a.download = ($("rTitle") ? $("rTitle").textContent : "book") + ".pdf";
+function saveFile(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = String(name || "book").replace(/[\\/:*?"<>|]/g, " ").trim() + ".pdf";
+  document.body.appendChild(a);
   a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
-async function downloadBook(id) {
-  let bl = await blobOf(id);
-  if (!bl) {
-    alert("ابتدا حالت ابری را فعال کنید یا کتاب را روی همین دستگاه آپلود کرده باشید");
-    return;
+async function blobOf(id) {
+  let b = (window._allBooks || getBooks()).find(x => x.id === id);
+  if (b && b.fileUrl) return await (await fetchOk(b.fileUrl)).blob();
+  return (await idbAll()).find(x => x.id === id)?.blob;
+}
+
+async function downloadBook(id, title) {
+  try {
+    const bl = await blobOf(id);
+    if (!bl) { alert("فایل در دسترس نیست"); return; }
+    const b = (window._allBooks || getBooks()).find(x => x.id === id);
+    saveFile(bl, title || (b && b.title) || id);
+  } catch (e) {
+    alert("خطا در دانلود: " + e.message);
   }
-  let a = document.createElement("a");
-  a.href = URL.createObjectURL(bl);
-  a.download = id + ".pdf";
-  a.click();
+}
+
+function downloadCurrent() {
+  return downloadBook(currentId, $("rTitle") ? $("rTitle").textContent : "");
 }
 
 // Expose all functions globally so inline onclick="..." works without ReferenceError
@@ -435,6 +496,12 @@ window.renderMine = renderMine;
 
 // ===================== Event listeners & init =====================
 document.addEventListener("DOMContentLoaded", () => {
+  const cfg = window.APP_CONFIG, ad = $("adText");
+  if (cfg && ad) {
+    ad.textContent = cfg.adBannerText;
+    ad.hidden = !cfg.adsEnabled;
+  }
+
   renderCats();
   renderBooks();
 
@@ -448,7 +515,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ["dragover", "dragleave", "drop"].forEach(e => {
       drop.addEventListener(e, ev => {
         ev.preventDefault();
-        drop.style.background = e === "drop" ? "#e9f5db" : "";
+        drop.style.background = e === "dragover" ? "#e9f5db" : "";
       });
     });
 
@@ -472,4 +539,3 @@ document.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 });
-</script>
