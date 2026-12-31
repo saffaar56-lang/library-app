@@ -13,3 +13,12 @@ header{position:sticky;top:0;background:#5b3a1e;color:#fff;display:flex;justify-
 .reader{position:fixed;inset:0;background:#333;overflow:auto;z-index:10;text-align:center}.rbar{position:sticky;top:0;background:#111;color:#fff;padding:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
 .rbar button{padding:7px 10px;border-radius:8px;border:0;cursor:pointer}canvas{margin:16px auto;box-shadow:0 0 20px #000;max-width:96%}
 .night canvas{filter:invert(1) hue-rotate(180deg)}footer{text-align:center;padding:20px;color:#777;font-size:13px}.note{font-size:12px;color:#888}.pad{padding:16px 20px 0}
+
+/* ---- صفحهٔ خواننده: بوم + لایهٔ متن ---- */
+.pageWrap{position:relative;display:inline-block;margin:16px auto;box-shadow:0 0 20px #000;background:#fff;line-height:0}
+.pageWrap canvas{margin:0;box-shadow:none;max-width:none;display:block}
+.textLayer{position:absolute;left:0;top:0;overflow:hidden;opacity:.25;line-height:1;text-align:initial;transform-origin:0 0;-webkit-text-size-adjust:none;text-size-adjust:none;forced-color-adjust:none;z-index:2}
+.textLayer span,.textLayer br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0}
+.textLayer ::selection{background:#2d6a4f80}
+.night .pageWrap{filter:invert(1) hue-rotate(180deg)}
+@media(max-width:600px){.rbar{gap:4px;font-size:12px}.rbar button{padding:6px 8px}}
