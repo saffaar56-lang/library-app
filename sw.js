@@ -1,4 +1,4 @@
-const CACHE = "ketabhebe-v1";
+const CACHE = "ketabkhane-ma-v1";
 const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./config.js", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
