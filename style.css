@@ -1,0 +1,15 @@
+*{box-sizing:border-box}body{margin:0;font-family:Tahoma,sans-serif;background:#f6f1e7;color:#222}
+header{position:sticky;top:0;background:#5b3a1e;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;z-index:5}
+.logo{font-size:22px;font-weight:bold}nav button{background:none;border:0;color:#fff;font-family:inherit;cursor:pointer;margin:0 6px}
+.ad{background:#ffe9a8;text-align:center;padding:8px;font-size:13px}.ad button{float:left}
+.hero{text-align:center;padding:36px 16px;background:linear-gradient(#8b5a2b,#5b3a1e);color:#fff}.hero input{width:min(560px,90%);padding:13px;border-radius:30px;border:0;font-family:inherit}
+.cats{margin-top:14px}.cats button{margin:4px;padding:7px 14px;border-radius:20px;border:0;cursor:pointer;background:#fff3}.cats button.act{background:#ffb703}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px;padding:20px}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 3px 12px #0002}.card h3{margin:6px 0}.card button{width:100%;padding:10px;border:0;border-radius:10px;background:#5b3a1e;color:#fff;cursor:pointer;margin-top:6px}
+.badge{background:#e9f5db;color:#2d6a4f;padding:3px 9px;border-radius:12px;font-size:12px}.empty{text-align:center;padding:30px;color:#777}
+.hidden{display:none!important}.panel{max-width:560px;margin:24px auto;background:#fff;padding:24px;border-radius:16px}
+.panel label{display:block;margin:12px 0}.panel input,.panel select,.panel textarea{width:100%;padding:11px;margin-top:5px;border:1px solid #ccc;border-radius:10px;font-family:inherit}
+.drop{border:2px dashed #8b5a2b;padding:28px;text-align:center;border-radius:12px;cursor:pointer}.main{width:100%;padding:14px;background:#ffb703;border:0;border-radius:12px;font-weight:bold;cursor:pointer}
+.reader{position:fixed;inset:0;background:#333;overflow:auto;z-index:10;text-align:center}.rbar{position:sticky;top:0;background:#111;color:#fff;padding:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+.rbar button{padding:7px 10px;border-radius:8px;border:0;cursor:pointer}canvas{margin:16px auto;box-shadow:0 0 20px #000;max-width:96%}
+.night canvas{filter:invert(1) hue-rotate(180deg)}footer{text-align:center;padding:20px;color:#777;font-size:13px}.note{font-size:12px;color:#888}.pad{padding:16px 20px 0}
