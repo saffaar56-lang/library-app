@@ -11,19 +11,21 @@ async function idbAll(){let d=await db();return new Promise(res=>{let q=d.transa
 async function idbDel(id){let d=await db();d.transaction("books","readwrite").objectStore("books").delete(id)}
 function getBooks(){return JSON.parse(localStorage.getItem("kb_books")||"[]")}
 function saveBooks(b){localStorage.setItem("kb_books",JSON.stringify(b))}
-// کتاب‌های ابری (Firebase/Firestore) — شامل کتاب‌های رسیده از ربات تلگرام
+// کتاب‌های ابری آروان: فهرست در books.json داخل صندوقچه (خواندن عمومی)
 async function fetchCloudBooks(){
  try{
-  const cfg=window.FIREBASE_CONFIG; if(!cfg?.projectId||!cfg?.apiKey) return [];
-  const r=await fetch(`https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/books?key=${cfg.apiKey}`);
+  const cfg=window.ARVAN_CONFIG; if(!cfg?.publicBase) return [];
+  const r=await fetch(cfg.publicBase+"/books.json?t="+Date.now());
   if(!r.ok) return []; const j=await r.json();
-  return (j.documents||[]).map(d=>{const o={id:d.name.split("/").pop()};for(const[k,v]of Object.entries(d.fields||{}))o[k]=v.integerValue!==undefined?+v.integerValue:(v.stringValue||"");return o}).filter(b=>b.fileUrl);
+  const arr=Array.isArray(j)?j:(j.books||[]);
+  return arr.filter(b=>b.fileUrl||b.id);
  }catch(e){return[]}
 }
 
 // دسته‌ها + کتاب‌ها
 $("cats").innerHTML=CATS.map(c=>`<button class="${c==activeCat?'act':''}" onclick="setCat('${c}',this)">${c}</button>`).join("");
 function setCat(c,el){activeCat=c;document.querySelectorAll(".cats button").forEach(b=>b.classList.remove("act"));el.classList.add("act");renderBooks()}
+function doSearch(){renderBooks();document.getElementById("books").scrollIntoView({behavior:"smooth"})}
 function show(id){["home","upload","mine"].forEach(x=>$(x).classList.toggle("hidden",x!==id));if(id==="mine")renderMine();window.scrollTo(0,0)}
 async function renderBooks(){
  let q=($("q").value||"").trim();
@@ -51,17 +53,17 @@ async function uploadBook(){
  $("prog").classList.remove("hidden");$("prog").value=30;$("upStatus").textContent="در حال آماده‌سازی…";
  let id="b"+Date.now(), meta={id,title:$("title").value,author:$("author").value,cat:$("cat").value,desc:$("desc").value,sizeMB:(selectedFile.size/1048576).toFixed(2),dl:0,date:new Date().toISOString()};
  try{
-   // اگر Firebase تنظیم شده باشد: آپلود ابری عمومی (هزاران کتاب، پلن رایگان)
-   if(window.FIREBASE_CONFIG?.apiKey){meta.fileUrl=await firebaseUpload(selectedFile,id);meta.cloud=true;$("upStatus").textContent="✅ روی فضای ابری منتشر شد و برای همه قابل مشاهده است";}
-   else{await idbPut({id,title:meta.title,author:meta.author,cat:meta.cat,blob:selectedFile});meta.local=true;$("upStatus").textContent="✅ در حالت محلی ذخیره شد. برای انتشار عمومی Firebase را فعال کنید (README).";}
+   const endpoint=window.ARVAN_CONFIG?.uploadEndpoint;
+   if(endpoint){
+     const fd=new FormData(); fd.append("file",selectedFile); fd.append("title",meta.title); fd.append("author",meta.author); fd.append("cat",meta.cat); fd.append("desc",meta.desc);
+     const r=await fetch(endpoint,{method:"POST",body:fd}); const j=await r.json().catch(()=>({}));
+     if(!r.ok) throw new Error(j.error||"خطا در آپلود ابری");
+     meta=j.book; $("upStatus").textContent="✅ کتاب با موفقیت در کتابخانه عمومی منتشر شد 📚";
+   } else {
+     await idbPut({id,title:meta.title,author:meta.author,cat:meta.cat,blob:selectedFile});meta.local=true;$("upStatus").textContent="✅ روی این دستگاه ذخیره شد (سرور آپلود هنوز تنظیم نشده)";
+   }
    let all=getBooks();all.unshift(meta);saveBooks(all);$("prog").value=100;renderBooks();setTimeout(()=>show("home"),1200);
  }catch(e){$("upStatus").textContent="خطا: "+e.message}
-}
-async function firebaseUpload(file,id){
- const {initializeApp}=await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js");
- const {getStorage,ref,uploadBytesResumable,getDownloadURL}=await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js");
- const app=initializeApp(FIREBASE_CONFIG), st=getStorage(app), r=ref(st,`books/${id}.pdf`);
- return new Promise((res,rej)=>{let t=uploadBytesResumable(r,file);t.on("state_changed",s=>{$("prog").value=s.bytesTransferred/s.totalBytes*100},rej,async()=>res(await getDownloadURL(r)))});
 }
 // ریدر حرفه‌ای: زوم، چرخش، شب، بوک‌مارک، فهرست، جستجو با Ctrl+F مرورگر روی متن استخراج‌شده
 async function loadPdf(data){pdfDoc=await pdfjsLib.getDocument({data}).promise;page=1;renderPage();buildOutline()}

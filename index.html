@@ -7,7 +7,7 @@
 
 <main id="home">
  <section class="hero"><h1>کتابی داری؟ هدیه بده، هزاران نفر بخوانند.</h1><p>کتابخانه عمومی رایگان • فقط PDF • حداکثر ۲۰ مگابایت برای هر کتاب</p>
- <input id="q" placeholder="🔍 جستجوی عنوان، نویسنده یا دسته…" oninput="renderBooks()">
+ <div class="searchbar"><input id="q" placeholder="🔍 جستجوی عنوان، نویسنده یا دسته…" onkeydown="if(event.key==='Enter')doSearch()"><button id="searchBtn" onclick="doSearch()">اوکی 🔍</button></div>
  <div id="cats" class="cats"></div></section>
  <div id="books" class="grid"></div><p id="empty" class="empty">هنوز کتابی در فضای ابری این دستگاه نیست. اولین کتاب را هدیه بده! 🎁<br><small>برای نمایش عمومی به همه کاربران، Firebase را در config.js فعال کن (README).</small></p>
 </main>

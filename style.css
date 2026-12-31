@@ -2,7 +2,7 @@
 header{position:sticky;top:0;background:#5b3a1e;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;z-index:5}
 .logo{font-size:22px;font-weight:bold}nav button{background:none;border:0;color:#fff;font-family:inherit;cursor:pointer;margin:0 6px}
 .ad{background:#ffe9a8;text-align:center;padding:8px;font-size:13px}.ad button{float:left}
-.hero{text-align:center;padding:36px 16px;background:linear-gradient(#8b5a2b,#5b3a1e);color:#fff}.hero input{width:min(560px,90%);padding:13px;border-radius:30px;border:0;font-family:inherit}
+.hero{text-align:center;padding:36px 16px;background:linear-gradient(#8b5a2b,#5b3a1e);color:#fff}.searchbar{display:flex;justify-content:center;gap:8px;max-width:640px;margin:0 auto}.searchbar input{flex:1;padding:13px 18px;border-radius:30px;border:0;font-family:inherit}.searchbar button{padding:13px 22px;border-radius:30px;border:0;background:#ffb703;font-family:inherit;font-weight:bold;cursor:pointer}.searchbar button:active{transform:scale(.96)}
 .cats{margin-top:14px}.cats button{margin:4px;padding:7px 14px;border-radius:20px;border:0;cursor:pointer;background:#fff3}.cats button.act{background:#ffb703}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px;padding:20px}
 .card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 3px 12px #0002}.card h3{margin:6px 0}.card button{width:100%;padding:10px;border:0;border-radius:10px;background:#5b3a1e;color:#fff;cursor:pointer;margin-top:6px}
