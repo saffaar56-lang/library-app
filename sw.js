@@ -1,4 +1,4 @@
-const CACHE = "ketabkhane-ma-v1";
+const CACHE = "ketabkhane-ma-v2";
 const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./config.js", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -11,7 +11,7 @@ self.addEventListener("fetch", e => {
   e.respondWith(
     fetch(e.request).then(res => {
       const copy = res.clone();
-      if (res.ok && new URL(e.request.url).origin === location.origin)
+      if (res.ok && (new URL(e.request.url).origin === location.origin || /\/books\.json$/.test(new URL(e.request.url).pathname)))
         caches.open(CACHE).then(c => c.put(e.request, copy));
       return res;
     }).catch(() => caches.match(e.request).then(r => r || caches.match("./index.html")))
