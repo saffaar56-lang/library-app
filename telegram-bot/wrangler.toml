@@ -5,7 +5,6 @@ compatibility_date = "2024-11-01"
 # بعد از ساخت پروژه در Cloudflare این مقادیر را با دستور زیر وارد کنید:
 #   npx wrangler secret put TELEGRAM_TOKEN
 #   npx wrangler secret put TELEGRAM_SECRET
-#   npx wrangler secret put FIREBASE_API_KEY
-#   npx wrangler secret put FIREBASE_PROJECT_ID
-#   npx wrangler secret put FIREBASE_STORAGE_BUCKET
-#   npx wrangler secret put FIREBASE_APP_ID
+#   npx wrangler secret put ARVAN_ACCESS_KEY
+#   npx wrangler secret put ARVAN_SECRET_KEY
+# (اختیاری) npx wrangler secret put ARVAN_ENDPOINT / ARVAN_BUCKET / ARVAN_REGION
