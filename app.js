@@ -2,28 +2,19 @@
 // Complete working app.js — navigation, show(), upload, reader, IndexedDB, cloud fetch
 
 const CATS = ["همه","عمومی","رمان و ادبیات","علمی","تاریخ","آموزشی","کودک","مذهبی","زبان","هنر","تجاری"];
-let activeCat = "همه", selectedFile = null, pdfDoc = null, page = 1, scale = 1.3, rot = 0, currentId = null, bookmarks = {};
-let renderTask = null, openSeq = 0, listSeq = 0, uploading = false;
-try { bookmarks = JSON.parse(localStorage.getItem("kb_bm") || "{}") || {}; } catch { bookmarks = {}; }
+let activeCat = "همه", selectedFile = null, pdfDoc = null, page = 1, scale = 1.3, rot = 0, currentId = null, bookmarks = {}, useNative = true;
 const $ = id => document.getElementById(id);
 
-// Set up PDF.js worker (اول نسخهٔ محلی، در صورت نبود آن CDN)
-if (typeof pdfjsLib !== "undefined") {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = (typeof window.PDFJS_WORKER_SRC === "string" && window.PDFJS_WORKER_SRC) || "pdfjs/pdf.worker.min.js";
+// Apply ad banner text from config if available
+if (window.APP_CONFIG) {
+  const adEl = document.getElementById("adText");
+  if (adEl) adEl.textContent = APP_CONFIG.adBannerText;
 }
 
-// ---- نگاشت آدرس مستقیم آروان به پروکسی Worker (رفع CORS) ----
-function resolveFileUrl(u) {
-  const cfg = window.ARVAN_CONFIG || {};
-  const proxy = (cfg.proxyBase || "").replace(/\/$/, "");
-  if (!u || !proxy) return u;
-  const pb = (cfg.publicBase || "").replace(/\/$/, "");
-  if (pb && u.startsWith(pb + "/")) {
-    return proxy + "/file?key=" + encodeURIComponent(u.slice(pb.length + 1));
-  }
-  return u;
+// Set up PDF.js worker
+if (typeof pdfjsLib !== "undefined") {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
-window.resolveFileUrl = resolveFileUrl;
 
 // ===================== IndexedDB helpers =====================
 function db() {
@@ -53,12 +44,7 @@ async function idbAll() {
 }
 async function idbDel(id) {
   let d = await db();
-  return new Promise((res, rej) => {
-    let t = d.transaction("books", "readwrite");
-    t.objectStore("books").delete(id);
-    t.oncomplete = res;
-    t.onerror = rej;
-  });
+  d.transaction("books", "readwrite").objectStore("books").delete(id);
 }
 
 // ===================== LocalStorage helpers =====================
@@ -69,35 +55,16 @@ function saveBooks(b) {
   localStorage.setItem("kb_books", JSON.stringify(b));
 }
 
-// آدرس نمونه (YOUR_SUBDOMAIN) یعنی سرور هنوز تنظیم نشده
-function realUrl(u) { return u && !u.includes("YOUR_SUBDOMAIN") ? u : ""; }
-
-// شناسه برای استفاده امن داخل onclick
-function arg(v) { return esc(JSON.stringify(String(v))); }
-
-// یکسان‌سازی حروف عربی/فارسی و بزرگ/کوچک برای جستجو
-function norm(s) { return String(s || "").replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ").toLowerCase(); }
-
 // ===================== Cloud fetch =====================
 async function fetchCloudBooks() {
   try {
     const cfg = window.ARVAN_CONFIG || (typeof CONFIG !== "undefined" ? CONFIG : {});
-    const urls = [];
-    if (realUrl(cfg.booksUrl)) urls.push(cfg.booksUrl);
-    if (realUrl(cfg.booksUrlFallback)) urls.push(cfg.booksUrlFallback);
-    else if (realUrl(cfg.publicBase)) urls.push(cfg.publicBase.replace(/\/$/, "") + "/books.json");
-    for (const u of urls) {
-      try {
-        const r = await fetch(u + (u.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
-        if (!r.ok) continue;
-        const j = await r.json();
-        const arr = Array.isArray(j) ? j : (j.books || []);
-        return arr.filter(b => b && (b.fileUrl || b.id)).map(b => b.fileUrl ? { ...b, fileUrl: resolveFileUrl(b.fileUrl) } : b);
-      } catch (e) {
-        console.warn("fetchCloudBooks از", u, "ناموفق:", e);
-      }
-    }
-    return [];
+    if (!cfg || !cfg.booksUrl) return [];
+    const r = await fetch(cfg.booksUrl + "?t=" + Date.now());
+    if (!r.ok) return [];
+    const j = await r.json();
+    const arr = Array.isArray(j) ? j : (j.books || []);
+    return arr.filter(b => b.fileUrl || b.id);
   } catch (e) {
     console.warn("fetchCloudBooks error:", e);
     return [];
@@ -152,18 +119,15 @@ window.setCat = setCat;
 
 // ===================== Render books grid =====================
 async function renderBooks() {
-  const seq = ++listSeq;
-  const q = norm(($("q") ? $("q").value || "" : "").trim());
+  const q = ($("q") ? $("q").value || "" : "").trim();
   let cloud = await fetchCloudBooks();
-  if (seq !== listSeq) return; // نتیجه قدیمی را نادیده بگیر
-  const cloudIds = new Set(cloud.map(b => b.id));
-  let local = getBooks().filter(b => !b.fileUrl && !cloudIds.has(b.id));
+  let local = getBooks().filter(b => !b.fileUrl);
   let all = [...cloud, ...local];
   window._allBooks = all;
 
   let list = all.filter(b =>
     (activeCat === "همه" || b.cat === activeCat) &&
-    (!q || norm([b.title, b.author, b.cat, b.desc].join(" ")).includes(q))
+    (!q || (b.title + (b.author || "") + (b.cat || "") + (b.desc || "")).includes(q))
   );
 
   const emptyEl = $("empty");
@@ -177,9 +141,9 @@ async function renderBooks() {
         <h3>${esc(b.title || "بدون عنوان")}</h3>
         <p>✍️ ${esc(b.author || "نامشخص")}</p>
         <p>${esc((b.desc || "").slice(0, 90))}</p>
-        <small>${esc(b.sizeMB || "?")} MB • ⬇ ${Number(b.dl) || 0}</small>
-        <button onclick="openBook(${arg(b.id)})">📖 خواندن آنلاین</button>
-        <button onclick="downloadBook(${arg(b.id)})" style="background:#ffb703;color:#000">⬇ دانلود</button>
+        <small>${b.sizeMB || "?"} MB • ⬇ ${b.dl || 0}</small>
+        <button onclick="openBook('${b.id}')">📖 خواندن آنلاین</button>
+        <button onclick="downloadBook('${b.id}')" style="background:#ffb703;color:#000">⬇ دانلود</button>
       </div>
     `).join("");
   }
@@ -203,19 +167,16 @@ async function renderMine() {
         <div class="card">
           <h3>${esc(b.title)}</h3>
           <small>${((b.blob ? b.blob.size : 0) / 1048576).toFixed(1)} MB</small>
-          <button onclick="openLocal(${arg(b.id)})">📖 خواندن</button>
-          <button onclick="delLocal(${arg(b.id)})" style="background:#c0392b;color:#fff">حذف</button>
+          <button onclick="openLocal('${b.id}')">📖 خواندن</button>
+          <button onclick="delLocal('${b.id}')" style="background:#c0392b;color:#fff">حذف</button>
         </div>
       `).join("")
     : `<p class="pad">کتابی دانلود نکرده‌اید.</p>`;
 }
 
 async function delLocal(id) {
-  if (!confirm("این کتاب از دستگاه حذف شود؟")) return;
   await idbDel(id);
-  saveBooks(getBooks().filter(b => b.id !== id));
   renderMine();
-  renderBooks();
 }
 
 window.renderMine = renderMine;
@@ -224,15 +185,10 @@ window.openLocal = openLocal;
 
 // ===================== Upload =====================
 function resetUploadForm() {
-  if (uploading) return;
-  selectedFile = null;
-  ["file", "title", "author", "desc"].forEach(x => { if ($(x)) $(x).value = ""; });
-  ["fileInfo", "upStatus"].forEach(x => { if ($(x)) $(x).textContent = ""; });
-  if ($("prog")) $("prog").classList.add("hidden");
+  // Optionally reset upload form fields — can be expanded
 }
 
 function uploadBook() {
-  if (uploading) return; // جلوگیری از ارسال دوباره
   if (!selectedFile) { alert("یک فایل PDF انتخاب کنید"); return; }
   if (!$("title") || !$("title").value.trim()) { alert("عنوان کتاب را بنویسید"); return; }
 
@@ -253,11 +209,10 @@ function uploadBook() {
     date: new Date().toISOString()
   };
 
-  uploading = true;
   (async function doUpload() {
     try {
       const cfg = window.ARVAN_CONFIG || {};
-      const endpoint = realUrl(cfg.uploadEndpoint);
+      const endpoint = cfg.uploadEndpoint;
 
       if (endpoint) {
         const fd = new FormData();
@@ -270,7 +225,7 @@ function uploadBook() {
         const r = await fetch(endpoint, { method: "POST", body: fd });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || "خطا در آپلود ابری");
-        meta = (j && j.book) || meta;
+        meta = j.book || meta;
         if (upStatus) upStatus.textContent = "✅ کتاب با موفقیت در کتابخانه عمومی منتشر شد 📚";
       } else {
         // Fallback: save locally in IndexedDB
@@ -283,14 +238,10 @@ function uploadBook() {
       all.unshift(meta);
       saveBooks(all);
       if (prog) prog.value = 100;
-      if (prog) prog.classList.add("hidden");
-      resetUploadForm();
       renderBooks();
       setTimeout(() => show("home"), 1200);
     } catch (e) {
       if (upStatus) upStatus.textContent = "خطا: " + e.message;
-    } finally {
-      uploading = false;
     }
   })();
 }
@@ -300,7 +251,7 @@ window.uploadBook = uploadBook;
 // ===================== File picker =====================
 function pick(f) {
   if (!f) return;
-  if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) { alert("❌ فقط فایل PDF مجاز است"); return; }
+  if (f.type !== "application/pdf") { alert("❌ فقط فایل PDF مجاز است"); return; }
   const maxMB = (window.APP_CONFIG && APP_CONFIG.maxBookMB) || 20;
   if (f.size > maxMB * 1024 * 1024) {
     alert("❌ حجم فایل بیش از " + maxMB + " مگابایت است: " + (f.size / 1048576).toFixed(1) + "MB");
@@ -317,186 +268,127 @@ function pick(f) {
 window.pick = pick;
 
 // ===================== PDF Reader =====================
-let fitWidth = false, renderSeq = 0, lastPageW = 0;
-
-async function loadPdf(data, seq) {
-  if (typeof pdfjsLib === "undefined") throw new Error("کتاب‌خانهٔ PDF بارگذاری نشد؛ اتصال اینترنت را بررسی کنید");
-  // isEvalSupported:false آسیب‌پذیری CVE-2024-4367 در این نسخه PDF.js را می‌بندد
-  const doc = await pdfjsLib.getDocument({ data: data, isEvalSupported: false }).promise;
-  if (seq !== openSeq) { doc.destroy(); return; }
-  pdfDoc = doc;
-  page = Math.min(doc.numPages, Math.max(1, bookmarks[currentId] || 1));
-  await renderPage();
-  buildOutline();
-}
-
-// آماده‌سازی خواننده و پاک کردن کتاب قبلی
-function startReader(id, title) {
-  currentId = id;
-  if (renderTask) { try { renderTask.cancel(); } catch {} renderTask = null; }
-  if (pdfDoc) { try { pdfDoc.destroy(); } catch {} }
-  pdfDoc = null;
-  if ($("rTitle")) $("rTitle").textContent = title || "بدون عنوان";
-  if ($("pageInfo")) $("pageInfo").textContent = "در حال بارگذاری…";
-  if ($("outline")) $("outline").innerHTML = "";
-  if ($("textLayer")) $("textLayer").innerHTML = "";
+async function loadPdf(data) {
   const cv = $("cv");
-  if (cv) { cv.width = 0; cv.height = 0; cv.style.width = ""; cv.style.height = ""; }
-  if ($("reader")) $("reader").classList.remove("hidden");
-  return ++openSeq;
-}
-
-async function fetchOk(url) {
-  let r;
-  try {
-    r = await fetch(url, { mode: "cors", credentials: "omit" });
-  } catch (e) {
-    throw new Error("دسترسی به فایل ممکن نشد (احتمالاً به‌خاطر محدودیت CORS یا نبود اینترنت)");
+  const iframe = $("nativePDF");
+  const outline = $("outline");
+  
+  if (useNative) {
+     // Native Mode
+     if (cv) cv.classList.add('hidden');
+     if (outline) outline.classList.add('hidden');
+     if (iframe) {
+        iframe.classList.remove('hidden');
+        iframe.src = data;
+     }
+     // Disable PDF.js document to free memory if any
+     pdfDoc = null;
+     // Update page info manually since we don't have pdfDoc
+     const pageInfo = $("pageInfo");
+     if (pageInfo) pageInfo.textContent = "حالت نمایش استاندارد (Native PDF)";
+  } else {
+     // PDF.js Mode
+     if (iframe) {
+        iframe.classList.add('hidden');
+        iframe.src = "";
+     }
+     if (cv) cv.classList.remove('hidden');
+     if (outline) outline.classList.remove('hidden');
+     
+     pdfDoc = await pdfjsLib.getDocument({ data: data }).promise;
+     page = 1;
+     renderPage();
+     buildOutline();
   }
-  if (!r.ok) throw new Error("دریافت فایل ناموفق بود (" + r.status + ")");
-  return r;
 }
 
 async function openBook(id) {
-  let b = (window._allBooks || []).find(x => x.id === id) || getBooks().find(x => x.id === id);
-  const seq = startReader(id, b && b.title);
+  let all = window._allBooks || getBooks();
+  let b = all.find(x => x.id === id) || getBooks().find(x => x.id === id);
+  currentId = id;
+  const rTitle = $("rTitle");
+  if (rTitle && b) rTitle.textContent = b.title || "بدون عنوان";
+
+  const reader = $("reader");
+  if (reader) reader.classList.remove("hidden");
+
   try {
-    let buf;
     if (b && b.fileUrl) {
-      buf = await (await fetchOk(resolveFileUrl(b.fileUrl))).arrayBuffer();
+      if (useNative) {
+         await loadPdf(b.fileUrl);
+      } else {
+         let buf = await (await fetch(b.fileUrl)).arrayBuffer();
+         await loadPdf(buf);
+      }
     } else {
-      let l = (await idbAll()).find(x => x.id === id);
-      if (!l) throw new Error("فایل این کتاب روی این دستگاه نیست");
-      buf = await l.blob.arrayBuffer();
+      let localBooks = await idbAll();
+      let l = localBooks.find(x => x.id === id);
+      if (!l) { alert("فایل در این دستگاه نیست؛ در حالت ابری آن را فعال کنید"); closeReader(); return; }
+      // For local files, we create a blob URL to avoid loading entire file into memory if native
+      if (useNative) {
+         const blobUrl = URL.createObjectURL(l.blob);
+         await loadPdf(blobUrl);
+      } else {
+         await loadPdf(await l.blob.arrayBuffer());
+      }
     }
-    if (seq !== openSeq) return;
-    await loadPdf(buf, seq);
-    // Increment download counter (فقط برای کتاب‌های محلی)
-    if (b && seq === openSeq) {
-      const local = getBooks();
-      const i = local.findIndex(x => x.id === id);
-      if (i >= 0) { local[i].dl = (local[i].dl || 0) + 1; saveBooks(local); }
+    // Increment download counter
+    if (b) {
+      b.dl = (b.dl || 0) + 1;
+      let books = getBooks().map(x => x.id === id ? b : x);
+      saveBooks(books);
     }
   } catch (e) {
-    if (seq !== openSeq) return;
     console.error("openBook error:", e);
-    closeReader();
     alert("خطا در باز کردن کتاب: " + e.message);
   }
 }
 
 async function openLocal(id) {
-  let l = (await idbAll()).find(x => x.id === id);
+  let all = await idbAll();
+  let l = all.find(x => x.id === id);
   if (!l) { alert("فایل یافت نشد"); return; }
-  const seq = startReader(id, l.title);
-  try {
-    await loadPdf(await l.blob.arrayBuffer(), seq);
-  } catch (e) {
-    if (seq !== openSeq) return;
-    closeReader();
-    alert("خطا در باز کردن کتاب: " + e.message);
-  }
-}
-
-function fitScaleFor(p) {
+  currentId = id;
+  const rTitle = $("rTitle");
+  if (rTitle) rTitle.textContent = l.title || "بدون عنوان";
   const reader = $("reader");
-  const w = (reader ? reader.clientWidth : 800) - 32; // حاشیه
-  const vp1 = p.getViewport({ scale: 1, rotation: (p.rotate + rot) % 360 });
-  return Math.max(0.5, Math.min(4, w / vp1.width));
+  if (reader) reader.classList.remove("hidden");
+  if (useNative) {
+     const blobUrl = URL.createObjectURL(l.blob);
+     await loadPdf(blobUrl);
+  } else {
+     await loadPdf(await l.blob.arrayBuffer());
+  }
 }
 
 async function renderPage() {
-  const cv = $("cv");
-  const tl = $("textLayer");
-  if (!pdfDoc || !cv) return;
-  const doc = pdfDoc, num = page, mySeq = ++renderSeq;
-  try {
-    const p = await doc.getPage(num);
-    if (doc !== pdfDoc || num !== page || mySeq !== renderSeq) return;
-    if (renderTask) { try { renderTask.cancel(); } catch {} renderTask = null; }
-
-    if (fitWidth) scale = fitScaleFor(p);
-    const rotation = (p.rotate + rot) % 360;
-    const vp = p.getViewport({ scale: scale, rotation });
-    const dpr = Math.min(window.devicePixelRatio || 1, 2); // رندر تیز روی موبایل/رتینا
-    const hd = p.getViewport({ scale: scale * dpr, rotation });
-
-    // حفظ موقعیت اسکرول نسبی هنگام زوم/چرخش
-    const reader = $("reader");
-    const oldW = lastPageW || vp.width;
-    const ratio = reader ? (reader.scrollTop + reader.clientHeight / 2) / Math.max(1, (cv.clientHeight || 1)) : 0;
-
-    cv.width = Math.floor(hd.width);
-    cv.height = Math.floor(hd.height);
-    cv.style.width = vp.width + "px";
-    cv.style.height = vp.height + "px";
-    lastPageW = vp.width;
-
-    const ctx = cv.getContext("2d", { alpha: false });
-    renderTask = p.render({ canvasContext: ctx, viewport: hd });
-    await renderTask.promise;
-    renderTask = null;
-    if (doc !== pdfDoc || mySeq !== renderSeq) return;
-
-    // ---- لایهٔ متن (انتخاب و کپی متن) ----
-    if (tl) {
-      tl.innerHTML = "";
-      tl.style.width = vp.width + "px";
-      tl.style.height = vp.height + "px";
-      try {
-        const tc = await p.getTextContent();
-        if (doc === pdfDoc && mySeq === renderSeq && pdfjsLib.renderTextLayer) {
-          const task = pdfjsLib.renderTextLayer({
-            textContentSource: tc, textContent: tc, container: tl, viewport: vp, textDivs: []
-          });
-          if (task && task.promise) await task.promise;
-        }
-      } catch (e) { /* بعضی PDFها متن ندارند */ }
-    }
-
-    if ($("pageInfo")) $("pageInfo").textContent = `صفحه ${num} از ${doc.numPages}`;
-    if (reader && mySeq === renderSeq) {
-      reader.scrollTop = Math.max(0, ratio * (cv.clientHeight || 1) - reader.clientHeight / 2);
-    }
-    // ذخیرهٔ خودکار آخرین صفحه (مثل نشانک) تا دفعهٔ بعد همان‌جا باز شود
-    if (currentId) {
-      bookmarks[currentId] = num;
-      try { localStorage.setItem("kb_bm", JSON.stringify(bookmarks)); } catch {}
-    }
-  } catch (e) {
-    if (e.name !== "RenderingCancelledException" && doc === pdfDoc) {
-      console.error("renderPage:", e);
-      if ($("pageInfo")) $("pageInfo").textContent = "خطا در نمایش صفحه؛ دوباره تلاش کنید";
-    }
-  }
-}
-
-function fitWidthToggle() {
-  fitWidth = !fitWidth;
-  if (fitWidth && $("cv")) { /* scale در renderPage تنظیم می‌شود */ }
-  renderPage();
+  if (!pdfDoc) return;
+  let p = await pdfDoc.getPage(page);
+  let vp = p.getViewport({ scale: scale, rotation: rot });
+  let cv = $("cv");
+  if (!cv) return;
+  cv.width = vp.width;
+  cv.height = vp.height;
+  await p.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+  const pageInfo = $("pageInfo");
+  if (pageInfo) pageInfo.textContent = `صفحه ${page} از ${pdfDoc.numPages}`;
+  window.scrollTo(0, 0);
 }
 
 async function buildOutline() {
-  const doc = pdfDoc;
   try {
-    const o = await doc.getOutline();
-    const el = $("outline");
-    if (!el || doc !== pdfDoc) return;
-    el.innerHTML = "";
-    (o || []).forEach(x => {
-      if (!x || !x.dest) return;
-      const a = document.createElement("a");
-      a.href = "#";
-      a.textContent = x.title || "";
-      a.onclick = ev => { ev.preventDefault(); jumpDest(x.dest); };
-      el.append(a, " ");
-    });
+    let o = await pdfDoc.getOutline();
+    const outlineEl = $("outline");
+    if (outlineEl) {
+      outlineEl.innerHTML = o
+        ? o.map(x => `<a href="#" onclick="jumpDest('${x.dest}');return false">${esc(x.title)}</a>`).join(" ")
+        : "";
+    }
   } catch (e) { /* no outline */ }
 }
 
 async function jumpDest(dest) {
-  const d = typeof dest === "string" ? await pdfDoc.getDestination(dest) : dest;
+  let d = typeof dest === "string" ? await pdfDoc.getDestination(dest) : dest;
   if (d) {
     page = (await pdfDoc.getPageIndex(d[0])) + 1;
     renderPage();
@@ -506,18 +398,17 @@ async function jumpDest(dest) {
 function go(d) {
   if (!pdfDoc) return;
   page = Math.min(pdfDoc.numPages, Math.max(1, page + d));
-  const reader = $("reader");
-  if (reader) reader.scrollTop = 0;
   renderPage();
 }
 
 function zoomBy(d) {
-  fitWidth = false;
-  scale = Math.max(0.5, Math.min(4, scale + d));
+  if (useNative) return; 
+  scale = Math.max(0.5, Math.min(3, scale + d));
   renderPage();
 }
 
 function rotate() {
+  if (useNative) return;
   rot = (rot + 90) % 360;
   renderPage();
 }
@@ -528,49 +419,54 @@ function toggleNight() {
 }
 
 function closeReader() {
-  openSeq++;
-  if (renderTask) { try { renderTask.cancel(); } catch {} renderTask = null; }
-  if (pdfDoc) { try { pdfDoc.destroy(); } catch {} pdfDoc = null; }
   const reader = $("reader");
   if (reader) reader.classList.add("hidden");
 }
 
 function bookmark() {
-  if (!currentId) return;
+  if (useNative) { alert("در حالت نمایش استاندارد (Native)، امکان نشان‌گذاری خودکار وجود ندارد."); return; }
   bookmarks[currentId] = page;
   localStorage.setItem("kb_bm", JSON.stringify(bookmarks));
   alert("🔖 صفحه " + page + " نشان شد");
 }
 
-function saveFile(blob, name) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = String(name || "book").replace(/[\\/:*?"<>|]/g, " ").trim() + ".pdf";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-}
-
 async function blobOf(id) {
   let b = (window._allBooks || getBooks()).find(x => x.id === id);
-  if (b && b.fileUrl) return await (await fetchOk(resolveFileUrl(b.fileUrl))).blob();
-  return (await idbAll()).find(x => x.id === id)?.blob;
+  if (b && b.fileUrl) return await (await fetch(b.fileUrl)).blob();
+  let all = await idbAll();
+  return all.find(x => x.id === id)?.blob;
 }
 
-async function downloadBook(id, title) {
-  try {
-    const bl = await blobOf(id);
-    if (!bl) { alert("فایل در دسترس نیست"); return; }
-    const b = (window._allBooks || getBooks()).find(x => x.id === id);
-    saveFile(bl, title || (b && b.title) || id);
-  } catch (e) {
-    alert("خطا در دانلود: " + e.message);
+async function downloadCurrent() {
+  // Find book object to get correct URL or use blob
+  // In native mode we don't have blob in memory necessarily
+  let book = (window._allBooks || []).find(x => x.id === currentId);
+  
+  if (book && book.fileUrl) {
+      // It's a cloud book
+      window.open(book.fileUrl); // Open in new tab to trigger download/view
+      return;
   }
+  
+  // Fallback to original logic for local books
+  let bl = await blobOf(currentId);
+  if (!bl) { alert("فایل در دسترس نیست"); return; }
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(bl);
+  a.download = ($("rTitle") ? $("rTitle").textContent : "book") + ".pdf";
+  a.click();
 }
 
-function downloadCurrent() {
-  return downloadBook(currentId, $("rTitle") ? $("rTitle").textContent : "");
+async function downloadBook(id) {
+  let bl = await blobOf(id);
+  if (!bl) {
+    alert("ابتدا حالت ابری را فعال کنید یا کتاب را روی همین دستگاه آپلود کرده باشید");
+    return;
+  }
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(bl);
+  a.download = id + ".pdf";
+  a.click();
 }
 
 // Expose all functions globally so inline onclick="..." works without ReferenceError
@@ -585,7 +481,6 @@ window.zoomBy = zoomBy;
 window.rotate = rotate;
 window.toggleNight = toggleNight;
 window.bookmark = bookmark;
-window.fitWidthToggle = fitWidthToggle;
 window.downloadCurrent = downloadCurrent;
 window.downloadBook = downloadBook;
 window.delLocal = delLocal;
@@ -596,12 +491,6 @@ window.renderMine = renderMine;
 
 // ===================== Event listeners & init =====================
 document.addEventListener("DOMContentLoaded", () => {
-  const cfg = window.APP_CONFIG, ad = $("adText");
-  if (cfg && ad) {
-    ad.textContent = cfg.adBannerText;
-    ad.hidden = !cfg.adsEnabled;
-  }
-
   renderCats();
   renderBooks();
 
@@ -615,7 +504,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ["dragover", "dragleave", "drop"].forEach(e => {
       drop.addEventListener(e, ev => {
         ev.preventDefault();
-        drop.style.background = e === "dragover" ? "#e9f5db" : "";
+        drop.style.background = e === "drop" ? "#e9f5db" : "";
       });
     });
 
@@ -623,18 +512,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   if (fileInput) {
-    fileInput.addEventListener("change", ev => {
-      pick(ev.target.files[0]);
-      ev.target.value = ""; // تا انتخاب دوبارهٔ همان فایل هم trigger شود
-    });
+    fileInput.addEventListener("change", ev => pick(ev.target.files[0]));
   }
 
   // Keyboard navigation for reader
   document.addEventListener("keydown", e => {
     const reader = $("reader");
     if (!reader || reader.classList.contains("hidden")) return;
-    const tag = (e.target && e.target.tagName || "").toLowerCase();
-    if (tag === "input" || tag === "textarea" || tag === "select") return;
     if (e.key === "ArrowLeft") go(1);
     if (e.key === "ArrowRight") go(-1);
   });
@@ -644,3 +528,4 @@ document.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 });
+</script>
