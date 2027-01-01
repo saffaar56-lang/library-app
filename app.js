@@ -54,6 +54,6 @@ document.getElementById('searchBtn').addEventListener('click', render);
 document.getElementById('q').addEventListener('keydown', e=>{ if(e.key==='Enter') render(); });
 document.getElementById('fmt').addEventListener('change', render);
 document.getElementById('closeReader').addEventListener('click', ()=>document.getElementById('reader').close());
-document.getElementById('nextBtn').addEventListener('click', ()=>currentView?.next?.());
-document.getElementById('prevBtn').addEventListener('click', ()=>currentView?.prev?.());
+document.getElementById('nextBtn').addEventListener('click', async()=>{ try{ await currentView?.next?.(); }catch(e){} });
+document.getElementById('prevBtn').addEventListener('click', async()=>{ try{ await currentView?.prev?.(); }catch(e){} });
 loadBooks();
