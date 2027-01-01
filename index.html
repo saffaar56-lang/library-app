@@ -1,37 +1,34 @@
-<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>کتابخانه ما | کتابخانه عمومی رایگان</title><link rel="manifest" href="manifest.json"><link rel="stylesheet" href="style.css">
-<script src="config.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script></head>
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>کتابخانه ما</title>
+<link rel="stylesheet" href="style.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: blob: data:; frame-src 'self' https: blob:; connect-src 'self' https: blob: data:">
+</head>
 <body>
-<header><div class="logo">📚 کتابخانه ما</div><nav><button onclick="show('home')">خانه</button><button onclick="show('upload')">🎁 کتاب هدیه بده</button><button onclick="show('mine')">📖 کتاب‌های من</button></nav></header>
-<div id="ad" class="ad"><span id="adText">تبلیغات</span><button onclick="this.parentElement.remove()">×</button></div>
-
-<main id="home">
- <section class="hero"><h1>کتابی داری؟ هدیه بده، هزاران نفر بخوانند.</h1><p>کتابخانه عمومی رایگان • فقط PDF • حداکثر ۲۰ مگابایت برای هر کتاب</p>
- <div class="searchbar"><input id="q" placeholder="🔍 جستجوی عنوان، نویسنده یا دسته…" onkeydown="if(event.key==='Enter')doSearch()"><button id="searchBtn" onclick="doSearch()">اوکی 🔍</button></div>
- <div id="cats" class="cats"></div></section>
- <div id="books" class="grid"></div><p id="empty" class="empty">هنوز کتابی در فضای ابری این دستگاه نیست. اولین کتاب را هدیه بده! 🎁<br><small>برای نمایش عمومی به همه کاربران، Firebase را در config.js فعال کن (README).</small></p>
-</main>
-
-<main id="upload" class="hidden panel">
- <h2>🎁 هدیه دادن کتاب</h2>
- <label>عنوان کتاب <input id="title"></label><label>نویسنده <input id="author"></label>
- <label>دسته <select id="cat"><option>عمومی</option><option>رمان و ادبیات</option><option>علمی</option><option>تاریخ</option><option>آموزشی</option><option>کودک</option><option>مذهبی</option><option>زبان</option><option>هنر</option><option>تجاری</option></select></label>
- <label>توضیح کوتاه <textarea id="desc"></textarea></label>
- <label class="drop" id="drop">📄 فایل PDF را اینجا بکشید یا کلیک کنید (≤۲۰MB)<input type="file" id="file" accept="application/pdf" hidden></label>
- <div id="fileInfo"></div><progress id="prog" max="100" value="0" class="hidden"></progress>
- <p id="upStatus"></p><button class="main" onclick="uploadBook()">انتشار کتاب</button>
- <p class="note">⚖️ لطفاً فقط کتاب‌هایی را به اشتراک بگذارید که حق انتشار آن را دارید (آثار بدون کپی‌رایت، با اجازه ناشر/نویسنده).</p>
-</main>
-
-<main id="mine" class="hidden"><h2 class="pad">📖 دانلودها و نشان‌شده‌ها</h2><div id="myBooks" class="grid"></div></main>
-
-<div id="reader" class="reader hidden">
- <div class="rbar"><button onclick="closeReader()">➜ بازگشت</button><b id="rTitle"></b>
- <button onclick="go(-1)">‹ صفحه قبل</button><span id="pageInfo"></span><button onclick="go(1)">صفحه بعد ›</button>
- <button onclick="zoomBy(-0.2)">−</button><button onclick="zoomBy(0.2)">+</button><button onclick="rotate()">⟳ چرخش</button>
- <button onclick="toggleNight()">🌙 شب</button><button onclick="bookmark()">🔖 نشان</button><button onclick="downloadCurrent()">⬇ دانلود</button></div>
- <div id="outline" class="outline"></div><canvas id="cv"></canvas><iframe id="nativePDF" class="hidden" src=""></iframe>
-</div>
-
-<footer>کتابخانه ما رایگان است و با تبلیغات حمایت می‌شود • نسخه PWA قابل نصب روی موبایل</footer>
-<script src="app.js"></script></body></html>
+<header><h1>📚 کتابخانه ما</h1><p>کتاب بخوانید؛ بارگذاری کتاب فقط توسط مدیر انجام می‌شود.</p></header>
+<section class="searchbar">
+  <input id="q" type="search" placeholder="جستجوی عنوان یا نویسنده…">
+  <button id="searchBtn">جستجو</button>
+  <select id="fmt"><option value="">همه فرمت‌ها</option><option value="epub">EPUB</option><option value="pdf">PDF</option><option value="mobi">MOBI</option><option value="txt">TXT</option></select>
+</section>
+<div id="ad" class="ad">محل تبلیغات</div>
+<main id="grid"></main>
+<p id="msg" class="msg"></p>
+<dialog id="reader">
+  <div class="reader-head"><strong id="readerTitle"></strong>
+    <span>
+      <button id="prevBtn" title="صفحه قبل">قبلی</button>
+      <button id="nextBtn" title="صفحه بعد">بعدی</button>
+      <a id="dlLink" href="#" download>دانلود</a>
+      <button id="closeReader">بستن ✕</button>
+    </span>
+  </div>
+  <div id="readerBody"></div>
+</dialog>
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "sample-pdf",
+    "title": "کتاب نمونه PDF",
+    "author": "کتابخانه ما",
+    "category": "عمومی",
+    "format": "pdf",
+    "fileUrl": "sample-book.pdf",
+    "coverUrl": "",
+    "description": "نمونه برای تست نمایش PDF",
+    "language": "fa",
+    "sizeMB": 0.01
+  },
+  {
+    "id": "sample-txt",
+    "title": "کتاب نمونه متنی",
+    "author": "کتابخانه ما",
+    "category": "عمومی",
+    "format": "txt",
+    "fileUrl": "sample.txt",
+    "coverUrl": "",
+    "description": "نمونه برای تست نمایش TXT",
+    "language": "fa",
+    "sizeMB": 0.01
+  }
+]

@@ -1,2 +1,6 @@
-*.zip
-.DS_Store
+# فایل کتاب‌ها هرگز داخل GitHub قرار نمی‌گیرند
+*.pdf
+*.epub
+*.mobi
+*.txt
+!sample.txt
